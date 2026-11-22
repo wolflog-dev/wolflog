@@ -252,6 +252,35 @@ account, new, password ; `RADIUS_PASSWORD` : radius, password ; `Model.UserPassw
 ajoute des noms exacts, pour les champs dont le nom ne trahit rien. Les contenus binaires ne sont pas enregistrés (seulement
 leur type et leur taille).
 
+Les données personnelles (e-mail, téléphone, adresse, position GPS) ne sont pas masquées par défaut, seulement les secrets :
+avec `"Bodies": "Errors"`, elles restent visibles dans le corps des requêtes en échec. Pour les masquer aussi, ajoutez leurs mots,
+par exemple `"RedactedWords": [ "email", "phone", "address", "lat", "lng", "latitude", "longitude" ]` (couvre `pilotPhone`,
+`pickupLat`, `StripeEmail`…).
+
+### Audience d'une API et utilisateurs uniques
+
+Les requêtes reçues par une API (celle d'une application mobile, d'un site qui l'appelle) peuvent compter dans **Audience**,
+avec leurs utilisateurs, sans modifier l'application : dans **Audience > Utilisateurs uniques**, choisissez l'application,
+activez « Compter ses requêtes HTTP dans l'audience » et indiquez ce qui désigne un utilisateur, par ordre de priorité :
+
+- un **claim** de l'utilisateur authentifié par l'application (jeton déjà validé) : `sub` ou `nameidentifier` (identifiant
+  du compte), `email`, `oid`, ou le nom exact d'un claim ;
+- un **en-tête** de la requête, par exemple `X-Device-Id` pour reconnaître un appareil sans compte ;
+- un **cookie**.
+
+Wolflog.Client (0.4.8 ou plus récent) lit la règle chaque minute et l'applique après le traitement de la requête. L'identifiant
+part avec la trace ; Wolflog le remplace aussitôt par un pseudonyme et ne le stocke jamais (l'en-tête qui le porte n'est pas
+gardé en clair non plus). Le jeton lui-même (`Authorization`, `Cookie`) ne peut pas servir d'identifiant. En option, deux
+en-têtes envoyés par l'application donnent sa version et sa plateforme (ex. `X-App-Version: 2.3.1`, `X-Platform: android`).
+L'écran indique si l'application a lu la règle et la part de ses requêtes identifiées. Les appels entre services (sans
+User-Agent) et les clients serveur (curl, python…) ne comptent pas comme visiteurs.
+
+L'audience gagne alors : requêtes par fonction (route) avec leurs utilisateurs et leurs erreurs, versions de l'app,
+plateformes ; **Fidélité** (actifs par jour, 7 et 30 jours, DAU/MAU, retour après 1, 7 et 30 jours, cohortes par semaine,
+moments d'activité) ; **Utilisateurs** (les plus actifs, récents, nouveaux ou touchés par des erreurs, recherche par
+identifiant, fiche : fonctions utilisées, appareils, erreurs rencontrées, dernières actions avec leur trace) ; et, sur chaque
+erreur, le nombre d'utilisateurs touchés.
+
 ### Plusieurs applications et environnements
 
 Chaque application est identifiée par son nom (`ServiceName`, par défaut le nom du projet) et son environnement
@@ -447,7 +476,7 @@ le champ « Site » de Clics & défilement (`https://serveur/appli`).
 | Métriques | Toutes les métriques reçues ; traces d'exemple (exemplars) sous le graphique |
 | Carte des services | Qui appelle qui (services, bases, API externes), débit, erreurs, p95 ; clic pour les requêtes et traces |
 | Profils | Profilage CPU / mémoire à la demande et graphe en flammes |
-| Audience | Utilisateurs uniques et nouveaux (applications avec connexion), visiteurs, visites, pages vues, rebond, durée, comparaison avec la période précédente ; pages, entrées/sorties, référents, UTM, navigateurs, appareils, pays, langues, événements et leurs propriétés, avec le nombre d'utilisateurs de chacun (clic = filtre) ; temps réel et utilisateurs connectés ; entonnoirs |
+| Audience | Utilisateurs uniques et nouveaux (règle réglée dans Wolflog : claim du jeton, en-tête, cookie), visiteurs, visites, pages vues, requêtes d'API, rebond, durée, comparaison avec la période précédente ; pages, entrées/sorties, fonctions de l'API, versions de l'app, référents, UTM, navigateurs, appareils, pays, langues, événements et leurs propriétés, avec le nombre d'utilisateurs de chacun (clic = filtre) ; fidélité (DAU/WAU/MAU, retours, cohortes, moments d'activité) ; liste et fiche des utilisateurs ; temps réel ; entonnoirs (pages, événements, routes d'API) |
 | Clics & défilement | Carte des clics superposée à la page réelle, ou à sa capture quand elle n'est pas affichable (connexion demandée, site en HTTP et Wolflog en HTTPS), carte de défilement (ligne de flottaison, 75/50/25 %), éléments les plus cliqués, rage clicks et dead clicks, par appareil ; « Ouvrir sur le site » pour voir la page en direct avec votre session |
 | Alertes | En cours, règles, historique, canaux e-mail / Teams / Slack / webhook, message personnalisable. Éditeur de règle pas à pas : condition en phrase avec la valeur actuelle, jauge face au seuil, zone de déclenchement sur le graphique, gravité, canaux avec leur dernier envoi, vérification avant création. Requêtes HTTP : taux d'erreur, part des réponses qui remplissent une condition (`status:4xx`, `response:"…"`, en-têtes, durée), nombre, débit, latences p50 à p99, moyenne, maximum ; requêtes concernées dans la syntaxe de recherche ; une alerte par route, statut, méthode, hôte ou type ; dépasse ou passe sous. Sondes : en panne, trop lente (délai de livraison pour une messagerie), disponibilité, certificat. Erreurs : nouvelle, ou qui se répète plus de N fois, filtrées par type ou message. Périodes, délai et rappel au choix ; plage d'activité (jours et heures) : hors plage, rien ne part, et un problème qui dure se déclenche au début de la plage suivante |
 | Disponibilité | Sondes HTTP/TCP : état, disponibilité, temps de réponse, certificat TLS. Sondes de messagerie : un e-mail envoyé par SMTP puis attendu dans la boîte IMAP, chaque étape chronométrée (connexion, authentification, envoi, réception), délai de livraison, arrivée en indésirables signalée ; réglages trouvés à partir de l'adresse (DNS du domaine : Microsoft 365, Google, OVH… ou serveur de l'entreprise), connexion par mot de passe ou compte Microsoft (OAuth), test immédiat depuis le formulaire, alerte au premier échec. Vérification à intervalle libre ou à heures fixes (jours au choix) |
