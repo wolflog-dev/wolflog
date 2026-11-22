@@ -78,6 +78,25 @@ public class AudienceUsersTests(WolflogServerFixture server) : IClassFixture<Wol
     }
 
     [Fact]
+    public void Api_requests_keep_readable_routes_and_skip_calls_between_services()
+    {
+        var service = "routes-" + Guid.NewGuid().ToString("N")[..6];
+        server.Services.GetRequiredService<AudienceSettingsStore>().Upsert(new AudienceSettings { Id = service, Api = true });
+        var audience = server.Services.GetRequiredService<ApiAudience>();
+        SpanRow Span(string route, string? ua) => new()
+        {
+            Ts = DateTime.UtcNow, Service = service, Kind = 2, TraceId = Guid.NewGuid().ToString("N"),
+            Attributes = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["http.request.method"] = "GET", ["http.route"] = route, ["http.response.status_code"] = 200, ["user_agent.original"] = ua,
+            }),
+        };
+        var rows = audience.Rows([Span("api/orders/{id:int}", "Dart/3.5 (dart:io)"), Span("files/{*chemin:nonfile}", "MonApp/2.1 (Android 14)"),
+            Span("api/stock/{id}", null), Span("api/stock/{id}", "python-requests/2.31")]);
+        Assert.Equal(["GET /api/orders/{id}", "GET /files/{*chemin}"], rows.Select(r => r.Route));
+    }
+
+    [Fact]
     public async Task Rules_refuse_the_token_itself_and_unknown_sources()
     {
         var ui = await server.LoggedInClient();
@@ -159,6 +178,8 @@ public class AudienceUsersTests(WolflogServerFixture server) : IClassFixture<Wol
         await Call("/mobile/trips/9", device: "appareil-7");
         await Call("/mobile/trips/5");
         await Call("/mobile/boom", user: "u-42");
+        // Appel d'un autre service (HttpClient de .NET, sans User-Agent) : ni visiteur ni requête de l'audience.
+        (await client.GetAsync("/mobile/trips/8", ct)).Dispose();
 
         var summary = await Eventually(() => ui.GetFromJsonAsync<JsonElement>($"/api/analytics/summary?from=1h&service={service}", Json, ct),
             s => s.GetProperty("current").GetProperty("requests").GetInt64() >= 7);

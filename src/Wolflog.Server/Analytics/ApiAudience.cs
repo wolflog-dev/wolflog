@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
 
@@ -12,8 +13,12 @@ namespace Wolflog.Server.Analytics;
 /// (<see cref="KeyAttribute"/>) dans la requête OTLP elle-même, avant l'écriture du journal : l'identifiant n'est jamais stocké.
 /// </para>
 /// </summary>
-public sealed class ApiAudience(AudienceSettingsStore settings, VisitorIdentity identity)
+public sealed partial class ApiAudience(AudienceSettingsStore settings, VisitorIdentity identity)
 {
+    /// <summary>Paramètre d'une route avec contrainte ou valeur par défaut : {id:int}, {page=1}, {*chemin:nonfile}.</summary>
+    [GeneratedRegex(@"\{(\*{0,2}[^:=?}]+)[^}]*\}")]
+    private static partial Regex RouteParameter();
+
     /// <summary>Identifiant brut envoyé par l'application (jamais stocké).</summary>
     public const string UserAttribute = "wolflog.user";
     /// <summary>Pseudonyme de l'utilisateur, sur la trace de la requête.</summary>
@@ -80,10 +85,12 @@ public sealed class ApiAudience(AudienceSettingsStore settings, VisitorIdentity 
         var userKey = a.GetValueOrDefault(KeyAttribute);
         var ua = a.GetValueOrDefault("user_agent.original") ?? a.GetValueOrDefault("http.request.header.user-agent");
         var info = UserAgentInfo.Parse(ua);
-        // Robots et sondes (pas les appels sans User-Agent, fréquents depuis une application) ; jamais un utilisateur identifié.
-        if (userKey is null && info.IsBot && ua is { Length: >= 16 }) return null;
+        // Visiteur anonyme : pas un appel entre services (sans User-Agent, comme HttpClient de .NET, ou client serveur connu :
+        // python, java, curl…), ni un robot ou une sonde. Un utilisateur identifié compte toujours.
+        if (userKey is null && (string.IsNullOrWhiteSpace(ua) || UserAgentInfo.IsAutomated(ua))) return null;
 
-        var route = a.GetValueOrDefault("http.route");
+        // Route lisible : contraintes et valeurs par défaut retirées ({id:int} → {id}).
+        var route = a.GetValueOrDefault("http.route") is { } template ? RouteParameter().Replace(template, "{$1}") : null;
         var path = AnalyticsCollector.NormalizePath(route ?? a.GetValueOrDefault("url.path") ?? a.GetValueOrDefault("http.target"));
         var platform = Platform(a.GetValueOrDefault(PlatformAttribute) ?? Header(a, s.PlatformHeader));
         var language = Clip(a.GetValueOrDefault("http.request.header.accept-language")?.Split(',')[0], 35);

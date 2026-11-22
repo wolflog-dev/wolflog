@@ -69,7 +69,7 @@ public static partial class AudienceEndpoints
             api.MapGet("/analytics/activity", (HttpContext ctx, QueryService qs, ServerClock clock) =>
             {
                 var (from, to) = ApiEndpoints.Range(ctx);
-                return Results.Ok(qs.AudienceActivity(from, to, AnalyticsFilter.From(ctx.Request.Query), clock.OffsetMinutes(to), clock.Zone.Id, ctx.RequestAborted));
+                return Results.Ok(qs.AudienceActivity(from, to, AnalyticsFilter.From(ctx.Request.Query), clock.OffsetMinutes(to), clock.Zone.DisplayName, ctx.RequestAborted));
             });
 
             api.MapGet("/analytics/users", (HttpContext ctx, QueryService qs, ServerClock clock, string? sort, int? limit) =>

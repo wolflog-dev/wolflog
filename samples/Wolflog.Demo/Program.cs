@@ -24,11 +24,14 @@ builder.Services.AddHttpClient("stock", (sp, c) =>
 });
 builder.Services.AddHostedService<TrafficGenerator>();
 builder.Services.AddHostedService<BrowserSimulator>();
+builder.Services.AddHostedService<MobileAppSimulator>();
 
 var app = builder.Build();
 // Cartes de chaleur (paquet Wolflog.Client.Blazor, utilisable hors Blazor) : pages de /boutique affichables dans l'aperçu
 // de Wolflog, et carte sur le site, /_wolflog/heatmap (adresse de Wolflog : Wolflog:Endpoint).
 app.UseWolflogHeatmapPreview();
+// Jeton de démonstration (application mobile simulée) : utilisateur connecté, lu par la règle « Utilisateurs uniques ».
+app.Use(DemoAuth.Authenticate);
 
 app.MapGet("/", () => "Wolflog demo : /boutique (suivi navigateur), /api/orders/42, /api/fail, /api/crash, /api/failfast");
 app.MapShop();

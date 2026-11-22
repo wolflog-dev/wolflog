@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Api } from '../core/api';
@@ -13,6 +13,8 @@ import { Chart, ChartSeries } from '../shared/chart';
 import { AudienceBreakdown, BreakdownTab } from '../shared/audience-breakdown';
 import { AudienceFunnel } from '../shared/audience-funnel';
 import { AudienceLive } from '../shared/audience-live';
+import { AudienceRetentionPanel } from '../shared/audience-retention';
+import { AudienceUsers } from '../shared/audience-users';
 import { CodeBlock } from '../shared/code-block';
 import { CountUp } from '../shared/count-up';
 import { NavIcon } from '../shared/nav-icon';
@@ -32,12 +34,12 @@ interface Kpi {
 }
 
 /**
- * Audience web : visiteurs anonymes, utilisateurs connectés (pseudonymes), pages, sources, événements, temps réel et entonnoirs
- * (script RUM ou Wolflog.Client.Blazor).
+ * Audience : visiteurs anonymes, utilisateurs identifiés (pseudonymes), pages, requêtes d'API, sources, événements, fidélité,
+ * fiches utilisateurs, temps réel et entonnoirs (script RUM, Wolflog.Client.Blazor, requêtes des API suivies).
  */
 @Component({
   selector: 'wl-audience',
-  imports: [RouterLink, Chart, NumPipe, AudienceBreakdown, AudienceLive, AudienceFunnel, CodeBlock, CountUp, NavIcon, Skeleton],
+  imports: [RouterLink, Chart, NumPipe, AudienceBreakdown, AudienceLive, AudienceFunnel, AudienceRetentionPanel, AudienceUsers, CodeBlock, CountUp, NavIcon, Skeleton],
   template: `
     @if (loading()) { <div class="progress"></div> }
     <div class="page">
@@ -51,9 +53,13 @@ interface Kpi {
         }
         <div class="seg">
           <button [class.on]="tab() === 'overview'" (click)="tab.set('overview')"><wl-nav-icon name="chart-line" [size]="13" />Vue d'ensemble</button>
+          <button [class.on]="tab() === 'loyalty'" (click)="tab.set('loyalty')"><wl-nav-icon name="refresh" [size]="13" />Fidélité</button>
+          <button [class.on]="tab() === 'users'" (click)="tab.set('users')"><wl-nav-icon name="users" [size]="13" />Utilisateurs</button>
           <button [class.on]="tab() === 'live'" (click)="tab.set('live')"><wl-nav-icon name="bolt" [size]="13" />Temps réel</button>
           <button [class.on]="tab() === 'funnel'" (click)="tab.set('funnel')"><wl-nav-icon name="filter" [size]="13" />Entonnoir</button>
         </div>
+        <a class="btn ghost" routerLink="/audience/settings" title="Ce qui identifie un utilisateur, audience des API">
+          <wl-nav-icon name="id-card" [size]="14" />Utilisateurs uniques</a>
       </div>
 
       @if (filterList().length) {
@@ -71,6 +77,8 @@ interface Kpi {
 
       @switch (tab()) {
         @case ('live') { <wl-audience-live /> }
+        @case ('loyalty') { <wl-audience-retention [filters]="filters()" /> }
+        @case ('users') { <wl-audience-users [filters]="filters()" [(selected)]="openUser" /> }
         @case ('funnel') { <wl-audience-funnel [filters]="filters()" /> }
         @default {
           @if (empty()) {
@@ -101,6 +109,11 @@ interface Kpi {
                   <span class="n">4</span>
                   <div class="muted small">Utilisateurs uniques : ajoutez <code>data-user="identifiant de connexion"</code> au script, ou
                     <code>TrackUsers = true</code> avec Wolflog.Client.Blazor. Wolflog n'en garde qu'un pseudonyme.</div>
+                </li>
+                <li>
+                  <span class="n"><wl-nav-icon name="requests" [size]="12" /></span>
+                  <div class="muted small">Une application mobile ou une API ? Ses requêtes peuvent compter aussi, avec l'utilisateur tiré de son jeton
+                    (claim) ou d'un en-tête : <a routerLink="/audience/settings">Utilisateurs uniques</a>.</div>
                 </li>
               </ol>
             </section>
@@ -153,7 +166,7 @@ interface Kpi {
           </section>
 
           <div class="grid">
-            @for (p of panels; track $index) {
+            @for (p of panelList(); track $index) {
               <wl-audience-breakdown [tabs]="p" [filters]="filters()" [summary]="summary()?.current ?? null"
                 (pick)="addFilter($event.dimension, $event.value)" (eventPick)="openEvent($event)" />
             }
@@ -280,7 +293,10 @@ export class AudiencePage implements OnDestroy {
   protected readonly state = inject(AppState);
   protected readonly session = inject(Session);
 
-  protected readonly tab = signal<'overview' | 'live' | 'funnel'>('overview');
+  /** ?user=… : fiche d'un utilisateur (lien depuis une erreur). */
+  readonly user = input<string>('');
+  protected readonly tab = signal<'overview' | 'loyalty' | 'users' | 'live' | 'funnel'>('overview');
+  protected readonly openUser = signal<string | null>(null);
   protected readonly compare = signal(false);
   protected readonly filters = signal<Record<string, string>>({});
   protected readonly summary = signal<AnalyticsComparison | null>(null);
@@ -327,9 +343,24 @@ export class AudiencePage implements OnDestroy {
     ],
   ];
 
+  /** Ventilations de l'API (fonctions, versions de l'app) : seulement si des requêtes d'API sont comptées. */
+  private readonly apiPanel: BreakdownTab[] = [
+    { dimension: 'route', label: 'Fonctions (API)', column: 'Route', value: 'Requêtes', total: 'requests' },
+    { dimension: 'app_version', label: "Versions de l'app", column: 'Version', value: 'Visiteurs' },
+  ];
+  private readonly hasRequests = computed(() => !!(this.summary()?.current.requests || this.summary()?.previous.requests));
+  private readonly hasWeb = computed(() => !!(this.summary()?.current.webVisits || this.summary()?.previous.webVisits));
+  /** Une API sans pages web : ni pages ni référents (toujours vides), ses fonctions et versions à la place. */
+  protected readonly panelList = computed(() => {
+    if (!this.hasRequests()) return this.panels;
+    const [pages, sources, ...rest] = this.panels;
+    return this.hasWeb() ? [this.apiPanel, pages, sources, ...rest] : [this.apiPanel, ...rest];
+  });
+
   protected readonly empty = computed(() => {
     const s = this.summary();
-    return !!s && !s.current.pageviews && !s.previous.pageviews && !Object.keys(this.filters()).length;
+    const any = (x: { pageviews: number; requests: number; events: number }) => x.pageviews || x.requests || x.events;
+    return !!s && !any(s.current) && !any(s.previous) && !Object.keys(this.filters()).length;
   });
 
   protected readonly kpis = computed<Kpi[]>(() => {
@@ -345,17 +376,30 @@ export class AudiencePage implements OnDestroy {
         hint: 'Utilisateurs connectés distincts sur la période, comptés une seule fois quel que soit le poste ou le jour. '
           + 'Nouveaux : vus pour la première fois. L’identifiant transmis par l’application n’est conservé que sous forme de pseudonyme.' });
     }
+    const web = !!(c.webVisits || p.webVisits);
     list.push(
       { label: 'Visiteurs', value: formatNumber(c.visitors), change: change(c.visitors, p.visitors), icon: 'audience',
-        hint: 'Visiteurs distincts : empreinte anonyme renouvelée chaque jour, ou utilisateur connecté' },
-      { label: 'Visites', value: formatNumber(c.visits), change: change(c.visits, p.visits), icon: 'target', hint: 'Sessions de navigation' },
-      { label: 'Pages vues', value: formatNumber(c.pageviews), change: change(c.pageviews, p.pageviews), icon: 'page', hint: 'Pages affichées, toutes visites confondues' },
-      { label: 'Taux de rebond', value: `${Math.round(c.bounceRate)} %`, change: change(c.bounceRate, p.bounceRate), invert: true, icon: 'logout',
-        hint: 'Visites d’une seule page : une baisse est une bonne nouvelle' },
-      { label: 'Durée moyenne', value: formatDuration(c.avgVisitSeconds * 1000), change: change(c.avgVisitSeconds, p.avgVisitSeconds), icon: 'timer',
-        hint: 'Durée moyenne d’une visite' },
-      { label: 'Événements', value: formatNumber(c.events), change: change(c.events, p.events), icon: 'bolt', hint: 'Événements envoyés (wolflog.track, data-wolflog-event)' },
+        hint: 'Visiteurs distincts : empreinte anonyme renouvelée chaque jour, ou utilisateur identifié' },
+      { label: 'Visites', value: formatNumber(c.visits), change: change(c.visits, p.visits), icon: 'target',
+        hint: 'Sessions : une visite se termine après 30 minutes sans activité' },
     );
+    if (c.requests || p.requests) {
+      list.push({ label: 'Requêtes API', value: formatNumber(c.requests), change: change(c.requests, p.requests), icon: 'requests',
+        detail: c.users ? `${formatNumber(Math.round(c.requests / c.users))} par utilisateur` : undefined,
+        hint: 'Requêtes reçues par les API suivies (Utilisateurs uniques)' });
+    }
+    if (web || !(c.requests || p.requests)) {
+      list.push(
+        { label: 'Pages vues', value: formatNumber(c.pageviews), change: change(c.pageviews, p.pageviews), icon: 'page', hint: 'Pages affichées, toutes visites confondues' },
+        { label: 'Taux de rebond', value: `${Math.round(c.bounceRate)} %`, change: change(c.bounceRate, p.bounceRate), invert: true, icon: 'logout',
+          hint: 'Visites d’un site d’une seule page : une baisse est une bonne nouvelle' },
+      );
+    }
+    list.push({ label: 'Durée moyenne', value: formatDuration(c.avgVisitSeconds * 1000), change: change(c.avgVisitSeconds, p.avgVisitSeconds), icon: 'timer',
+      hint: 'Durée moyenne d’une visite' });
+    if (web || c.events || p.events) {
+      list.push({ label: 'Événements', value: formatNumber(c.events), change: change(c.events, p.events), icon: 'bolt', hint: 'Événements envoyés (wolflog.track, data-wolflog-event)' });
+    }
     if (c.revenue || p.revenue) {
       list.push({ label: "Chiffre d'affaires", value: c.revenue.toLocaleString('fr-FR', { maximumFractionDigits: 0 }), change: change(c.revenue, p.revenue),
         icon: 'sigma', hint: 'Somme des propriétés revenue des événements' });
@@ -368,9 +412,11 @@ export class AudiencePage implements OnDestroy {
     if (!s) return [];
     // Visiteurs : couleur d'accent de la palette choisie (relue à chaque rechargement, donc après un changement de palette).
     const visitors = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7aa2f7';
+    // Une API sans pages : ses requêtes à la place des pages vues.
+    const apiOnly = !s.pageviews.some((v) => v > 0) && (s.requests ?? []).some((v) => v > 0);
     const list: ChartSeries[] = [
       { label: 'Visiteurs', color: visitors, values: s.visitors },
-      { label: 'Pages vues', color: '#e0af68', values: s.pageviews },
+      apiOnly ? { label: 'Requêtes API', color: '#9ece6a', values: s.requests } : { label: 'Pages vues', color: '#e0af68', values: s.pageviews },
     ];
     if (s.users.some((u) => u > 0)) list.splice(1, 0, { label: 'Utilisateurs', color: '#2ac3a2', values: s.users });
     if (s.previousVisitors) list.push({ label: 'Période précédente', color: visitors, values: s.previousVisitors, dash: [5, 4] });
@@ -393,6 +439,11 @@ export class AudiencePage implements OnDestroy {
   });
 
   constructor() {
+    // Fiche demandée par l'adresse (?user=…) : onglet Utilisateurs.
+    effect(() => {
+      const user = this.user();
+      if (user) untracked(() => { this.openUser.set(user); this.tab.set('users'); });
+    });
     effect(() => {
       this.filters();
       this.compare();
