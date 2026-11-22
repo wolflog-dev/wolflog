@@ -76,6 +76,7 @@ public static class ApiEndpoints
             app.MapWolflogSso(authGroup, admin);
             app.MapWolflogProfiling(api, editor);
             app.MapWolflogAnalytics(api);
+            app.MapWolflogAudience(api, editor);
             app.MapWolflogHeatmapViewer();
             app.MapWolflogGrafana();
             app.MapWolflogBranding(admin);

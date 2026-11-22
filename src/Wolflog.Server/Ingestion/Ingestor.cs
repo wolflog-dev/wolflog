@@ -8,7 +8,8 @@ using OpenTelemetry.Proto.Collector.Trace.V1;
 namespace Wolflog.Server.Ingestion;
 
 /// <summary>Point d'entrée OTLP commun au HTTP et au gRPC.</summary>
-public sealed class Ingestor(StorageHost storage, Configuration.DeploymentStore deployments, IOptions<WolflogServerOptions> options, ILogger<Ingestor> log)
+public sealed class Ingestor(StorageHost storage, Configuration.DeploymentStore deployments, ApiAudience audience,
+    IOptions<WolflogServerOptions> options, ILogger<Ingestor> log)
 {
     private static readonly JsonParser OtlpJson = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
 
@@ -21,9 +22,21 @@ public sealed class Ingestor(StorageHost storage, Configuration.DeploymentStore 
 
     public async Task IngestSpans(ExportTraceServiceRequest request, ReadOnlyMemory<byte> raw, CancellationToken ct)
     {
+        // Identifiant d'utilisateur envoyé par l'application : remplacé par son pseudonyme avant le journal, jamais stocké.
+        if (audience.Pseudonymize(request)) raw = ReadOnlyMemory<byte>.Empty;
         var rows = OtlpConverter.ConvertSpans(request);
         ObserveVersions(rows, static r => (r.Service, r.Env, r.Version, r.Ts));
         await storage.Spans.IngestAsync(rows, raw.IsEmpty ? request.ToByteArray() : raw, ct);
+
+        // Audience des API : une ligne par requête reçue par un service suivi.
+        List<AnalyticsRow> requests;
+        try { requests = audience.Rows(rows); }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Audience des API : requêtes ignorées");
+            return;
+        }
+        if (requests.Count > 0) await storage.Analytics.IngestAsync(requests, AnalyticsSchema.Encode(requests), ct);
     }
 
     public async Task IngestMetrics(ExportMetricsServiceRequest request, ReadOnlyMemory<byte> raw, CancellationToken ct)

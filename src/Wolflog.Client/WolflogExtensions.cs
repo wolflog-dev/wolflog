@@ -120,6 +120,9 @@ public static class WolflogExtensions
             {
                 var capture = new HttpCaptureRules(options.Http);
                 services.AddSingleton(capture);
+                // Utilisateurs uniques : règles réglées dans Wolflog, lues chaque minute (Audience > Utilisateurs uniques).
+                services.AddSingleton<AudienceRules>();
+                services.AddHostedService<AudienceRulesPoller>();
                 services.AddTransient<IStartupFilter, HttpCaptureStartupFilter>();
 
                 otel.WithTracing(tracing =>
