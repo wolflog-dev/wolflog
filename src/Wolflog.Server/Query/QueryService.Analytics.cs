@@ -157,8 +157,8 @@ public sealed partial class QueryService
 
         var extra = dimension == "event" ? "kind = 2" : PageBreakdowns.Contains(dimension) ? "kind = 1" : Activity;
         if (dimension == "event" || SourceBreakdowns.Contains(dimension)) extra += $" AND {col} IS NOT NULL";
-        var (source, where) = AnalyticsScope(from, to, f, extra);
         if (dimension == "app_version") extra += " AND app_version IS NOT NULL";
+        var (source, where) = AnalyticsScope(from, to, f, extra);
         var count = dimension == "event" ? "count(*)" : dimension == "app_version" ? "count(*) FILTER (WHERE kind = 5)" : "count(*) FILTER (WHERE kind = 1)";
         var order = dimension == "event" || PageBreakdowns.Contains(dimension) ? "n DESC, v DESC" : "v DESC, n DESC";
         Collect($"""

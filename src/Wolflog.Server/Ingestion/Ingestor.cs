@@ -29,14 +29,16 @@ public sealed class Ingestor(StorageHost storage, Configuration.DeploymentStore 
         await storage.Spans.IngestAsync(rows, raw.IsEmpty ? request.ToByteArray() : raw, ct);
 
         // Audience des API : une ligne par requête reçue par un service suivi.
-        List<AnalyticsRow> requests;
-        try { requests = audience.Rows(rows); }
-        catch (Exception ex)
+        // Les spans sont déjà écrits : une erreur ici ne doit pas faire renvoyer (et doubler) le lot.
+        try
+        {
+            var requests = audience.Rows(rows);
+            if (requests.Count > 0) await storage.Analytics.IngestAsync(requests, AnalyticsSchema.Encode(requests), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogWarning(ex, "Audience des API : requêtes ignorées");
-            return;
         }
-        if (requests.Count > 0) await storage.Analytics.IngestAsync(requests, AnalyticsSchema.Encode(requests), ct);
     }
 
     public async Task IngestMetrics(ExportMetricsServiceRequest request, ReadOnlyMemory<byte> raw, CancellationToken ct)

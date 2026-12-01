@@ -43,7 +43,7 @@ function visitorHue(id: string): number {
         }
         <div class="bars" title="Pages vues et requêtes d’API par minute (30 dernières minutes)">
           @for (v of data()?.perMinute ?? []; track $index; let i = $index) {
-            <span [style.--h]="barHeight(v) / 100" [style.--i]="i" [title]="v + ' page(s) vue(s)'"></span>
+            <span [style.--h]="barHeight(v) / 100" [style.--i]="i" [title]="v + ' page(s) vue(s) ou requête(s) d’API'"></span>
           }
         </div>
         <div class="axis"><span>il y a 30 min</span><span>maintenant</span></div>

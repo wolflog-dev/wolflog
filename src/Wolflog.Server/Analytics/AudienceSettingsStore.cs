@@ -13,7 +13,7 @@ public sealed class AudienceSettingsStore(IOptions<WolflogServerOptions> o, IHos
     /// </summary>
     public static string? Normalize(AudienceSettings s)
     {
-        s.Users = [.. s.Users
+        s.Users = [.. (s.Users ?? []).OfType<UserSource>()
             .Select(u => new UserSource((u.Kind ?? "").Trim().ToLowerInvariant(), (u.Name ?? "").Trim()))
             .Where(u => u.Name.Length > 0)
             .DistinctBy(u => (u.Kind, u.Name.ToLowerInvariant()))];

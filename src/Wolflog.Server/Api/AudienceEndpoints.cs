@@ -92,13 +92,17 @@ public static partial class AudienceEndpoints
                 if (!KeyPattern().IsMatch(key)) return Results.NotFound();
                 var (from, to) = ApiEndpoints.Range(ctx);
                 var profile = qs.AudienceUser(key, from, to, AnalyticsFilter.From(ctx.Request.Query), clock.OffsetMinutes(to), ctx.RequestAborted);
-                return profile is null ? Results.NotFound() : Results.Ok(profile);
+                if (profile is null) return Results.NotFound();
+                // Messages d'exception : seulement pour qui a accès aux erreurs.
+                return Results.Ok(ctx.Access.Allows(AccessSections.Errors) ? profile : profile with { Errors = [] });
             });
 
             api.MapGet("/errors/{fingerprint}/users", (string fingerprint, HttpContext ctx, QueryService qs) =>
             {
                 var (from, to) = ApiEndpoints.Range(ctx);
-                return Results.Ok(qs.ErrorUsers(fingerprint, from, to, ctx.RequestAborted));
+                var users = qs.ErrorUsers(fingerprint, from, to, ctx.RequestAborted);
+                // Pseudonymes (lien vers la fiche) : seulement pour qui a accès à l'audience ; le nombre reste visible.
+                return Results.Ok(ctx.Access.Allows(AccessSections.Audience) ? users : users with { Top = [] });
             });
         }
     }

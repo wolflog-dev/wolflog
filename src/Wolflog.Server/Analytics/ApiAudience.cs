@@ -25,6 +25,8 @@ public sealed partial class ApiAudience(AudienceSettingsStore settings, VisitorI
     public const string KeyAttribute = "user.key";
     public const string VersionAttribute = "wolflog.app.version";
     public const string PlatformAttribute = "wolflog.app.platform";
+    /// <summary>Valeur gardée à la place d'un en-tête qui sert d'identifiant.</summary>
+    public const string HiddenHeader = "(utilisateur)";
 
     private const byte ServerSpan = 2;
     private readonly ConcurrentDictionary<string, AudienceClient> _clients = new(StringComparer.Ordinal);
@@ -39,12 +41,24 @@ public sealed partial class ApiAudience(AudienceSettingsStore settings, VisitorI
     {
         var changed = false;
         foreach (var resource in request.ResourceSpans)
+        {
+            // En-têtes qui servent d'identifiant à ce service : jamais gardés en clair, même si l'application les envoie
+            // (règle pas encore lue, client ancien, autre SDK OpenTelemetry).
+            var service = resource.Resource?.Attributes.FirstOrDefault(a => a.Key == "service.name")?.Value?.StringValue;
+            var headers = string.IsNullOrEmpty(service) ? [] : settings.For(service).Users.Where(u => u.Kind == "header")
+                .Select(u => "http.request.header." + u.Name.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
             foreach (var scope in resource.ScopeSpans)
                 foreach (var span in scope.Spans)
                 {
                     var attrs = span.Attributes;
                     for (var i = attrs.Count - 1; i >= 0; i--)
                     {
+                        if (headers.Contains(attrs[i].Key) && attrs[i].Value?.StringValue is { } v && v != HiddenHeader)
+                        {
+                            attrs[i].Value = new AnyValue { StringValue = HiddenHeader };
+                            changed = true;
+                            continue;
+                        }
                         if (attrs[i].Key != UserAttribute) continue;
                         var raw = attrs[i].Value?.ValueCase == AnyValue.ValueOneofCase.StringValue ? attrs[i].Value.StringValue : null;
                         attrs.RemoveAt(i);
@@ -53,6 +67,7 @@ public sealed partial class ApiAudience(AudienceSettingsStore settings, VisitorI
                             attrs.Add(new KeyValue { Key = KeyAttribute, Value = new AnyValue { StringValue = key } });
                     }
                 }
+        }
         return changed;
     }
 

@@ -78,6 +78,23 @@ public class AudienceUsersTests(WolflogServerFixture server) : IClassFixture<Wol
     }
 
     [Fact]
+    public void Identifying_header_is_hidden_by_the_server_even_if_the_application_sent_it()
+    {
+        // Règle pas encore lue par l'application, client ancien ou autre SDK : l'en-tête part en clair, Wolflog le masque.
+        var service = "entete-" + Guid.NewGuid().ToString("N")[..6];
+        server.Services.GetRequiredService<AudienceSettingsStore>().Upsert(new AudienceSettings { Id = service, Users = [new UserSource("header", "X-User-Email")] });
+        var span = new Span { Name = "GET /profil" };
+        span.Attributes.Add(new KeyValue { Key = "http.request.header.x-user-email", Value = new AnyValue { StringValue = "jeanne@exemple.fr" } });
+        var resource = new ResourceSpans { Resource = new OpenTelemetry.Proto.Resource.V1.Resource(), ScopeSpans = { new ScopeSpans { Spans = { span } } } };
+        resource.Resource.Attributes.Add(new KeyValue { Key = "service.name", Value = new AnyValue { StringValue = service } });
+        var request = new ExportTraceServiceRequest { ResourceSpans = { resource } };
+
+        Assert.True(server.Services.GetRequiredService<ApiAudience>().Pseudonymize(request));
+        Assert.Equal(ApiAudience.HiddenHeader, span.Attributes.Single().Value.StringValue);
+        Assert.DoesNotContain("jeanne", Encoding.UTF8.GetString(request.ToByteArray()));
+    }
+
+    [Fact]
     public void Api_requests_keep_readable_routes_and_skip_calls_between_services()
     {
         var service = "routes-" + Guid.NewGuid().ToString("N")[..6];
@@ -105,6 +122,11 @@ public class AudienceUsersTests(WolflogServerFixture server) : IClassFixture<Wol
         Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
         var unknown = await ui.PutAsJsonAsync($"/api/analytics/settings/{service}", new { api = true, users = new[] { new { kind = "query", name = "user" } } });
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        // Corps incomplets (appel direct de l'API) : sources absentes ou nulles, sans erreur serveur.
+        Assert.Equal(HttpStatusCode.OK, (await ui.PutAsync($"/api/analytics/settings/{service}",
+            new StringContent("""{"api":true,"users":null}""", Encoding.UTF8, "application/json"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ui.PutAsync($"/api/analytics/settings/{service}",
+            new StringContent("""{"api":true,"users":[null,{"kind":"claim","name":"sub"}]}""", Encoding.UTF8, "application/json"))).StatusCode);
     }
 
     [Fact]
@@ -193,8 +215,13 @@ public class AudienceUsersTests(WolflogServerFixture server) : IClassFixture<Wol
         Assert.Equal(6, trips.GetProperty("count").GetInt64());
         Assert.Equal(2, trips.GetProperty("users").GetInt64());
         Assert.Equal(1, routes.EnumerateArray().Single(r => r.GetProperty("value").GetString() == "GET /mobile/boom").GetProperty("errors").GetInt64());
-        var versions = await ui.GetFromJsonAsync<JsonElement>($"/api/analytics/breakdown?from=1h&service={service}&dimension=app_version", Json, ct);
-        Assert.Equal("2.3.1", versions[0].GetProperty("value").GetString());
+        // Une visite web (page vue sans version d'application) à côté de l'API.
+        List<AnalyticsRow> web = [new AnalyticsRow { Ts = DateTime.UtcNow, Service = service + "-site", Kind = AnalyticsKind.Pageview, Visitor = "v-web", Visit = "w1", Path = "/" }];
+        await server.Storage.Analytics.IngestAsync(web, AnalyticsSchema.Encode(web), ct);
+        var versions = await ui.GetFromJsonAsync<JsonElement>($"/api/analytics/breakdown?from=1h&dimension=app_version", Json, ct);
+        // Toutes applications confondues (visites web sans version comprises) : seulement des versions renseignées.
+        Assert.All(versions.EnumerateArray(), v => Assert.Equal(JsonValueKind.String, v.GetProperty("value").ValueKind));
+        Assert.Contains(versions.EnumerateArray(), v => v.GetProperty("value").GetString() == "2.3.1");
         var systems = await ui.GetFromJsonAsync<JsonElement>($"/api/analytics/breakdown?from=1h&service={service}&dimension=os", Json, ct);
         Assert.Equal("Android", systems[0].GetProperty("value").GetString());
 
