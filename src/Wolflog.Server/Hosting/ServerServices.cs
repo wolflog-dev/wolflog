@@ -91,6 +91,8 @@ public static class ServerServices
             services.AddSingleton<EnvironmentStore>();
             services.AddSingleton<VisitorIdentity>();
             services.AddSingleton<AnalyticsCollector>();
+            services.AddSingleton<AudienceSettingsStore>();
+            services.AddSingleton<ApiAudience>();
             services.AddSingleton<HeatmapViewerTokens>();
             services.AddSingleton<HeatmapSnapshotStore>();
         }

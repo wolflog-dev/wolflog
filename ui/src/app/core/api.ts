@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { rememberEnvironments } from './environments';
 import type { EnvironmentAdmin, EnvironmentProposal, EnvironmentSettings } from './models';
-import { AccessProfile,ActiveAlert, AnalyticsBreakdownRow, AnalyticsComparison, AnalyticsDimension, AnalyticsEventProperty, AnalyticsFunnel, AnalyticsFunnelStep, AnalyticsRealtime, AnalyticsSeries, ClickmapFrustration, ClickmapPage, ClickmapReport, ClickmapSnapshot, AlertChannel, AlertEvaluation, AlertEventItem, AlertRule, AlertRuleInfo, ApiKeyInfo, BrandingInfo, BrandingInput, BrandingSettings, CustomQueryParams, CustomResult, Dashboard, DetectedMailSettings, DeviceConnection, DeviceConnectionStatus, DashboardAudience, DashboardInfo, DataSource, Deployment, EnvironmentInfo, ErrorDetail, ErrorList, ErrorState, ExemplarItem, FieldInfo, FieldValue, HealthReport, Histogram, HttpCursor, HttpQuery, HttpRequestItem, HttpSummary, Integration, LdapAccountReport, LdapProbeReport, LogCursor, LogPage, LogSourceConfig, Me, MessageInput, MessagePreviewResult, MetricData, MetricInfo, NotificationSettings, Overview, Person, Probe, ProbeInfo, ProbeResult, ProfileInfo, ProfilingInstance, Range, Role, SavedSearch, SearchPage, ServerClock, ServiceInfo, ServiceMap, Slo, SloDetail, SloStatus, SourceInfo, SourcePreview, SsoAdmin, SsoSettingsInput, SsoTestReport, SystemStats, TraceDetail, TraceSummary, UserAccount } from './models';
+import { AccessProfile,ActiveAlert, AudienceActivity, AudienceRetention, AudienceSettings, AudienceStatus, AudienceUserProfile, AudienceUserRow, ErrorUsers, AnalyticsBreakdownRow, AnalyticsComparison, AnalyticsDimension, AnalyticsEventProperty, AnalyticsFunnel, AnalyticsFunnelStep, AnalyticsRealtime, AnalyticsSeries, ClickmapFrustration, ClickmapPage, ClickmapReport, ClickmapSnapshot, AlertChannel, AlertEvaluation, AlertEventItem, AlertRule, AlertRuleInfo, ApiKeyInfo, BrandingInfo, BrandingInput, BrandingSettings, CustomQueryParams, CustomResult, Dashboard, DetectedMailSettings, DeviceConnection, DeviceConnectionStatus, DashboardAudience, DashboardInfo, DataSource, Deployment, EnvironmentInfo, ErrorDetail, ErrorList, ErrorState, ExemplarItem, FieldInfo, FieldValue, HealthReport, Histogram, HttpCursor, HttpQuery, HttpRequestItem, HttpSummary, Integration, LdapAccountReport, LdapProbeReport, LogCursor, LogPage, LogSourceConfig, Me, MessageInput, MessagePreviewResult, MetricData, MetricInfo, NotificationSettings, Overview, Person, Probe, ProbeInfo, ProbeResult, ProfileInfo, ProfilingInstance, Range, Role, SavedSearch, SearchPage, ServerClock, ServiceInfo, ServiceMap, Slo, SloDetail, SloStatus, SourceInfo, SourcePreview, SsoAdmin, SsoSettingsInput, SsoTestReport, SystemStats, TraceDetail, TraceSummary, UserAccount } from './models';
 
 type Params = Record<string, string | number | boolean | null | undefined>;
 
@@ -231,6 +231,26 @@ export class Api {
     return this.get<AnalyticsEventProperty[]>(`/api/analytics/events/${encodeURIComponent(name)}/properties`, this.audience(r, service, filters));
   }
   analyticsRealtime(service: string) { return this.get<AnalyticsRealtime>('/api/analytics/realtime', { service }); }
+  audienceRetention(r: Range, service: string, filters: Record<string, string>) {
+    return this.get<AudienceRetention>('/api/analytics/retention', this.audience(r, service, filters));
+  }
+  audienceActivity(r: Range, service: string, filters: Record<string, string>) {
+    return this.get<AudienceActivity>('/api/analytics/activity', this.audience(r, service, filters));
+  }
+  audienceUsers(r: Range, service: string, filters: Record<string, string>, sort: string, limit = 100) {
+    return this.get<AudienceUserRow[]>('/api/analytics/users', { ...this.audience(r, service, filters), sort, limit });
+  }
+  audienceUser(r: Range, service: string, filters: Record<string, string>, key: string) {
+    return this.get<AudienceUserProfile>(`/api/analytics/users/${encodeURIComponent(key)}`, this.audience(r, service, filters));
+  }
+  /** Pseudonyme d'un identifiant (envoyé dans le corps, jamais dans l'adresse). */
+  audienceLookup(id: string) { return this.http.post<{ key: string }>('/api/analytics/users/lookup', { id }); }
+  audienceSettings() { return this.get<AudienceSettings[]>('/api/analytics/settings'); }
+  audienceStatus(service: string) { return this.get<AudienceStatus>(`/api/analytics/settings/${encodeURIComponent(service)}/status`); }
+  saveAudienceSettings(s: AudienceSettings) {
+    return this.http.put<AudienceSettings>(`/api/analytics/settings/${encodeURIComponent(s.id)}`, s);
+  }
+  errorUsers(fingerprint: string, r: Range) { return this.get<ErrorUsers>(`/api/errors/${encodeURIComponent(fingerprint)}/users`, { ...r }); }
   analyticsFunnel(r: Range, service: string, filters: Record<string, string>, steps: AnalyticsFunnelStep[], window: number) {
     return this.get<AnalyticsFunnel>('/api/analytics/funnel', { ...this.audience(r, service, filters), steps: JSON.stringify(steps), window });
   }

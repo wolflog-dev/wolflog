@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
-import { ErrorDetail, ErrorOccurrence, Person } from '../core/models';
+import { ErrorDetail, ErrorOccurrence, ErrorUsers, Person } from '../core/models';
 import { AppState } from '../core/app-state';
 import { Session } from '../core/session';
 import { Toasts } from '../core/toasts';
@@ -167,6 +167,18 @@ function parseStack(stack: string): StackLine[] {
           <div><span>Dont crashs</span><strong class="big" [class.crash]="d.group.crashes" [wlCountUp]="d.group.crashes | num"></strong></div>
           <div [title]="fullDate(d.group.firstSeen)"><span>Première</span><strong>{{ d.group.firstSeen | ago }}</strong></div>
           <div [title]="fullDate(d.group.lastSeen)"><span>Dernière</span><strong>{{ d.group.lastSeen | ago }}</strong></div>
+          @if (users(); as u) {
+            @if (u.count) {
+              <div class="touched" [title]="'Utilisateurs identifiés dont une requête a déclenché cette erreur (Audience > Utilisateurs uniques)'">
+                <span>Utilisateurs touchés</span>
+                <strong class="big">
+                  @if (session.can('audience')) {
+                    <a [routerLink]="['/audience']" [queryParams]="{ user: u.top[0].value }" title="Fiche de l'utilisateur le plus touché">{{ u.count | num }}</a>
+                  } @else { {{ u.count | num }} }
+                </strong>
+              </div>
+            }
+          }
           <div><span>Service</span><strong>{{ d.group.service }}@if (d.group.services > 1) { <span class="more" [title]="'Touche ' + d.group.services + ' services'">+{{ d.group.services - 1 }}</span> }</strong></div>
           @if (versions().length) {
             <div class="versions">
@@ -346,6 +358,8 @@ function parseStack(stack: string): StackLine[] {
     .facts strong { font-weight: 600; }
     .facts strong.big { font-size: 18px; letter-spacing: -.01em; }
     .facts strong.crash { color: var(--crash); }
+    .touched a { color: var(--accent); text-decoration: none; }
+    .touched a:hover { text-decoration: underline; }
     .facts .msg { flex: 1 1 100%; display: flex; align-items: flex-start; gap: 10px; border-right: 0; border-bottom: 1px solid var(--border-soft);
       padding: 12px 12px 12px 16px; color: var(--text-1); font-size: 12.5px; }
     .msg .mono { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -409,6 +423,8 @@ export class ErrorDetailPage {
   protected readonly state = inject(AppState);
   readonly fingerprint = input.required<string>();
   protected readonly detail = signal<ErrorDetail | null>(null);
+  /** Utilisateurs identifiés touchés (requêtes d'API reliées par leur trace). */
+  protected readonly users = signal<ErrorUsers | null>(null);
   protected readonly loading = signal(false);
   protected readonly session = inject(Session);
   protected readonly people = signal<Person[]>([]);
@@ -547,6 +563,7 @@ export class ErrorDetailPage {
 
   private reload() {
     this.loading.set(true);
+    this.api.errorUsers(this.fingerprint(), this.state.range()).subscribe({ next: (u) => this.users.set(u), error: () => this.users.set(null) });
     this.api.error(this.fingerprint(), this.state.range()).subscribe({
       next: (d) => {
         this.detail.set(d);

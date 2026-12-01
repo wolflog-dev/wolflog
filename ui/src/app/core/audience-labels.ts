@@ -5,10 +5,11 @@ export const DIMENSION_NAMES: Record<AnalyticsDimension, string> = {
   page: 'Page', entry: "Page d'entrée", exit: 'Page de sortie', title: 'Titre', host: 'Domaine', referrer: 'Référent',
   browser: 'Navigateur', os: 'Système', device: 'Appareil', country: 'Pays', language: 'Langue', screen: 'Écran',
   event: 'Événement', source: 'Collecte', utm_source: 'Source UTM', utm_medium: 'Support UTM', utm_campaign: 'Campagne UTM',
+  route: 'Fonction (route)', app_version: "Version de l'app",
 };
 
 const DEVICES: Record<string, string> = { desktop: 'Ordinateur', mobile: 'Mobile', tablet: 'Tablette' };
-const SOURCES: Record<string, string> = { browser: 'Script navigateur', server: 'Application (serveur)' };
+const SOURCES: Record<string, string> = { browser: 'Script navigateur', server: 'Application (serveur)', api: 'Requêtes API' };
 
 let regions: Intl.DisplayNames | null = null;
 let languages: Intl.DisplayNames | null = null;

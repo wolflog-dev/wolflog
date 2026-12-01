@@ -46,4 +46,12 @@ public sealed class AnalyticsRow
     public byte? Depth;
     /// <summary>Utilisateur identifié par l'application : pseudonyme stable (<see cref="VisitorIdentity.User"/>), sinon null.</summary>
     public string? UserKey;
+    // Requêtes d'API (kind 5)
+    /// <summary>« GET /api/trips/{id} » : méthode et route de la requête.</summary>
+    public string? Route;
+    public short? Status;
+    /// <summary>Version de l'application cliente (en-tête choisi dans les réglages de l'audience).</summary>
+    public string? AppVersion;
+    /// <summary>Trace de la requête : relie l'utilisateur aux erreurs et au détail de la requête.</summary>
+    public string? TraceId;
 }

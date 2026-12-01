@@ -17,7 +17,10 @@ function visitorHue(id: string): number {
   return h;
 }
 
-/** Temps réel : visiteurs et utilisateurs connectés actifs (5 min), pages vues par minute et activité des 30 dernières minutes. */
+/**
+ * Temps réel : visiteurs et utilisateurs connectés actifs (5 min), pages vues et requêtes d'API par minute, activité des
+ * 30 dernières minutes.
+ */
 @Component({
   selector: 'wl-audience-live',
   imports: [NumPipe, AgoPipe, CountUp, NavIcon, Skeleton],
@@ -38,9 +41,9 @@ function visitorHue(id: string): number {
             <span class="muted">· {{ users | num }} sur 30 min</span>
           </p>
         }
-        <div class="bars" title="Pages vues par minute (30 dernières minutes)">
+        <div class="bars" title="Pages vues et requêtes d’API par minute (30 dernières minutes)">
           @for (v of data()?.perMinute ?? []; track $index; let i = $index) {
-            <span [style.--h]="barHeight(v) / 100" [style.--i]="i" [title]="v + ' page(s) vue(s)'"></span>
+            <span [style.--h]="barHeight(v) / 100" [style.--i]="i" [title]="v + ' page(s) vue(s) ou requête(s) d’API'"></span>
           }
         </div>
         <div class="axis"><span>il y a 30 min</span><span>maintenant</span></div>
@@ -60,8 +63,8 @@ function visitorHue(id: string): number {
           } @else {
             @for (e of data()!.recent; track e.ts + e.visitor + e.path) {
               <div class="item">
-                <span class="kind" [class.ev]="e.kind === 2" [title]="e.kind === 2 ? 'Événement' : 'Page vue'">
-                  <wl-nav-icon [name]="e.kind === 2 ? 'bolt' : 'page'" [size]="14" />
+                <span class="kind" [class.ev]="e.kind === 2" [class.api]="e.kind === 5" [title]="e.kind === 2 ? 'Événement' : e.kind === 5 ? 'Requête d’API' : 'Page vue'">
+                  <wl-nav-icon [name]="e.kind === 2 ? 'bolt' : e.kind === 5 ? 'requests' : 'page'" [size]="14" />
                 </span>
                 <div class="body">
                   <div class="main ellipsis" [title]="(e.kind === 2 ? e.eventName : e.path) ?? ''">{{ e.kind === 2 ? e.eventName : e.path }}</div>
@@ -144,6 +147,7 @@ function visitorHue(id: string): number {
     .item:hover { background-color: var(--row-hover); }
     .kind { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: var(--accent); background: var(--accent-soft); }
     .kind.ev { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+    .kind.api { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
     .body { flex: 1; min-width: 0; }
     .main { font-weight: 550; }
     .visitor { flex: none; width: 9px; height: 9px; border-radius: 50%; background: hsl(var(--hue) 70% 58%);

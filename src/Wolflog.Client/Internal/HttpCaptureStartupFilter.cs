@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 namespace Wolflog.Client.Internal;
 
 /// <summary>Place le middleware de capture en tête du pipeline ASP.NET Core, sans action de l'application.</summary>
-internal sealed class HttpCaptureStartupFilter(HttpCaptureRules rules, WolflogOptions options) : IStartupFilter
+internal sealed class HttpCaptureStartupFilter(HttpCaptureRules rules, WolflogOptions options, AudienceRules audience) : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
@@ -77,6 +77,7 @@ internal sealed class HttpCaptureStartupFilter(HttpCaptureRules rules, WolflogOp
                 foreach (var (name, value) in ctx.Response.Headers)
                     activity.SetTag("http.response.header." + name.ToLowerInvariant(), rules.HeaderValue(name, value.ToString()));
             }
+            Identify(ctx, activity);
             if (rules.ShouldKeepBodies(failed))
             {
                 if (requestBody != null) activity.SetTag(HttpCaptureRules.RequestBody, requestBody);
@@ -88,6 +89,32 @@ internal sealed class HttpCaptureStartupFilter(HttpCaptureRules rules, WolflogOp
                         : HttpCaptureRules.Placeholder(ct, responseCapture.Total));
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Utilisateur et application cliente selon les règles de l'audience réglées dans Wolflog. Lu après le traitement de la
+    /// requête : l'utilisateur authentifié par l'application (jeton validé) est alors connu. Ne fait jamais échouer la requête.
+    /// </summary>
+    private void Identify(HttpContext ctx, Activity activity)
+    {
+        var r = audience.Current;
+        if (r.IsEmpty) return;
+        try
+        {
+            if (AudienceRules.UserId(ctx, r.Users) is { } user) activity.SetTag("wolflog.user", user);
+            // Un en-tête qui sert d'identifiant n'est pas gardé en clair dans la trace : seul son pseudonyme l'est.
+            foreach (var s in r.Users)
+            {
+                var tag = "http.request.header." + s.Name.ToLowerInvariant();
+                if (s.Kind == "header" && activity.GetTagItem(tag) is not null) activity.SetTag(tag, "(utilisateur)");
+            }
+            if (AudienceRules.Header(ctx, r.VersionHeader) is { } version) activity.SetTag("wolflog.app.version", version);
+            if (AudienceRules.Header(ctx, r.PlatformHeader) is { } platform) activity.SetTag("wolflog.app.platform", platform);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Wolflog : utilisateur de la requête non identifié ({ex.GetType().Name}: {ex.Message})");
         }
     }
 
