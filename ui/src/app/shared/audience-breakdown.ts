@@ -15,7 +15,7 @@ export interface BreakdownTab {
   column: string;
   value: string;
   /** Total utilisé pour les pourcentages (visiteurs par défaut). */
-  total?: 'pageviews' | 'visits' | 'events';
+  total?: 'pageviews' | 'visits' | 'events' | 'requests';
   /** Dimension filtrée au clic (ex. entrée → page). */
   filter?: AnalyticsDimension;
 }
@@ -56,6 +56,7 @@ export interface BreakdownTab {
                 @if (tab().dimension === 'country' && r.value) { <span class="code">{{ r.value }}</span> }
                 {{ label(r) }}
               </span>
+              @if (r.errors) { <span class="err num" [title]="r.errors + ' réponse(s) en erreur serveur (5xx)'">{{ r.errors | num }} err.</span> }
               <wl-nav-icon class="act" [name]="tab().dimension === 'event' ? 'eye' : 'filter'" [size]="12" />
               @if (users()) { <span class="users num" [class.none-yet]="!r.users">{{ r.users | num }}</span> }
               <span class="val num">{{ metric(r) | num }}</span>
@@ -93,7 +94,9 @@ export interface BreakdownTab {
     .row::after { content: ''; position: absolute; inset: 2px 0; border-radius: 7px; background: var(--row-hover); opacity: 0; transition: opacity .15s; }
     .row:hover::after { opacity: 1; }
     .row:hover .bar { opacity: .8; }
-    .label, .val, .pct, .act, .users { position: relative; z-index: 1; }
+    .label, .val, .pct, .act, .users, .err { position: relative; z-index: 1; }
+    .err { flex: none; padding: 0 6px; border-radius: 999px; font: 600 10.5px/17px var(--sans); color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 13%, transparent); }
     .label { flex: 1; min-width: 0; }
     .code { font: 600 10px var(--mono); color: var(--text-3); margin-right: 4px; }
     /* Action du clic (filtrer, voir les propriétés) : apparaît en glissant au survol. */
@@ -169,7 +172,7 @@ export class AudienceBreakdown implements OnDestroy {
     const s = this.summary();
     const t = this.tab().total;
     if (!s) return 0;
-    return t === 'pageviews' ? s.pageviews : t === 'visits' ? s.visits : t === 'events' ? s.events : s.visitors;
+    return t === 'pageviews' ? s.pageviews : t === 'visits' ? s.visits : t === 'events' ? s.events : t === 'requests' ? s.requests : s.visitors;
   }
 
   protected share(r: AnalyticsBreakdownRow) {

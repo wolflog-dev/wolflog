@@ -14,6 +14,12 @@ public sealed partial record UserAgentInfo(string? Browser, string? Os, string D
     [GeneratedRegex("Mobi|iPhone|iPod|Windows Phone", RegexOptions.IgnoreCase)]
     private static partial Regex MobilePattern();
 
+    /// <summary>
+    /// Robot, sonde ou client d'un autre serveur. okhttp n'en fait pas partie : c'est aussi le client HTTP des applications
+    /// Android natives.
+    /// </summary>
+    public static bool IsAutomated(string ua) => BotPattern().IsMatch(ua) && !ua.StartsWith("okhttp/", StringComparison.OrdinalIgnoreCase);
+
     public static UserAgentInfo Parse(string? ua, int? viewportWidth = null)
     {
         ua ??= "";

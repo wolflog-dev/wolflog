@@ -10,6 +10,7 @@ public sealed class AnalyticsFilter
         ["browser"] = "browser", ["os"] = "os", ["device"] = "device", ["country"] = "country", ["language"] = "language",
         ["screen"] = "screen", ["event"] = "event_name", ["source"] = "source",
         ["utm_source"] = "utm_source", ["utm_medium"] = "utm_medium", ["utm_campaign"] = "utm_campaign",
+        ["route"] = "route", ["app_version"] = "app_version",
     };
 
     public string? Service { get; init; }

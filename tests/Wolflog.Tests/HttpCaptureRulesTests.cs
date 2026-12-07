@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Wolflog.Client;
 
 namespace Wolflog.Tests;
@@ -75,6 +76,26 @@ public class HttpCaptureRulesTests
         Assert.True(rules.IsRedacted("NUMERO_SECU"));
         Assert.True(rules.IsRedacted("patient.numeroSecu"));
         Assert.False(rules.IsRedacted("numero"));
+    }
+
+    [Fact]
+    public void Words_configured_in_appsettings_add_to_the_defaults()
+    {
+        // Données personnelles masquées en plus des secrets : la liste de l'appsettings complète celle par défaut.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Wolflog:Http:RedactedWords:0"] = "phone",
+            ["Wolflog:Http:RedactedWords:1"] = "lat",
+        }).Build();
+        var options = new WolflogOptions();
+        configuration.GetSection(WolflogOptions.Section).Bind(options);
+        var rules = new HttpCaptureRules(options.Http);
+        var json = """{"password":"s3cr3t","pilotPhone":"+33 6 12 34 56 78","pickupLat":48.85,"seats":3}""";
+        var masked = rules.Format(Encoding.UTF8.GetBytes(json), json.Length, "application/json");
+        Assert.DoesNotContain("s3cr3t", masked);
+        Assert.DoesNotContain("+33", masked);
+        Assert.DoesNotContain("48.85", masked);
+        Assert.Contains("\"seats\":3", masked);
     }
 
     [Fact]

@@ -20,6 +20,7 @@ export const routes: Routes = [
       { path: 'errors/:fingerprint', data: { section: 'errors' }, loadComponent: () => import('./pages/error-detail').then((m) => m.ErrorDetailPage), title: 'Erreur · Wolflog' },
       { path: 'metrics', data: { section: 'metrics' }, loadComponent: () => import('./pages/metrics').then((m) => m.MetricsPage), title: 'Métriques · Wolflog' },
       { path: 'map', data: { section: 'map' }, loadComponent: () => import('./pages/service-map').then((m) => m.ServiceMapPage), title: 'Carte des services · Wolflog' },
+      { path: 'audience/settings', data: { section: 'audience' }, loadComponent: () => import('./pages/audience-settings').then((m) => m.AudienceSettingsPage), title: 'Utilisateurs uniques · Wolflog' },
       { path: 'audience', data: { section: 'audience' }, loadComponent: () => import('./pages/audience').then((m) => m.AudiencePage), title: 'Audience · Wolflog' },
       { path: 'clickmaps', data: { section: 'clickmaps' }, loadComponent: () => import('./pages/clickmaps').then((m) => m.ClickmapsPage), title: 'Clics et défilement · Wolflog' },
       { path: 'profiles', data: { section: 'profiles' }, loadComponent: () => import('./pages/profiles').then((m) => m.ProfilesPage), title: 'Profils · Wolflog' },

@@ -9,10 +9,10 @@ namespace Wolflog.Server.Analytics;
 /// </summary>
 public sealed partial class AnalyticsCollector(StorageHost storage, VisitorIdentity identity)
 {
-    private static readonly string[] CountryHeaders = ["cf-ipcountry", "x-vercel-ip-country", "cloudfront-viewer-country", "x-country-code", "x-appengine-country"];
+    internal static readonly string[] CountryHeaders = ["cf-ipcountry", "x-vercel-ip-country", "cloudfront-viewer-country", "x-country-code", "x-appengine-country"];
 
     [GeneratedRegex(@"^[a-z]{2,3}[-_]([a-z]{2})\b", RegexOptions.IgnoreCase)]
-    private static partial Regex LanguageRegion();
+    internal static partial Regex LanguageRegion();
 
     /// <summary>Lignes d'audience issues d'un lot du script navigateur (pages, événements, clics, défilement).</summary>
     public List<AnalyticsRow> FromBrowser(RumEndpoints.RumBatch batch, string service, HttpContext ctx)

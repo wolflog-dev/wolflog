@@ -34,8 +34,9 @@ const withId = (s: AnalyticsFunnelStep): EditedStep => ({ ...s, id: nextStepId++
                 <select class="type" [ngModel]="s.type" (ngModelChange)="update(i, { type: $event })" aria-label="Type d'étape">
                   <option value="url" wlOpt="Page" icon="page" desc="Adresse visitée (joker * accepté)"></option>
                   <option value="event" wlOpt="Événement" icon="bolt" tone="warn" desc="wolflog.track(…) ou data-wolflog-event"></option>
+                  <option value="route" wlOpt="Requête d’API" icon="requests" tone="ok" desc="Route appelée, ex. POST /api/orders (joker * accepté)"></option>
                 </select>
-                <input [ngModel]="s.value" (ngModelChange)="update(i, { value: $event })" [placeholder]="s.type === 'url' ? '/tarifs' : 'inscription'"
+                <input [ngModel]="s.value" (ngModelChange)="update(i, { value: $event })" [placeholder]="s.type === 'url' ? '/tarifs' : s.type === 'route' ? 'POST /api/orders' : 'inscription'"
                        aria-label="Valeur" spellcheck="false" (keydown.enter)="run()" />
                 @if (steps().length > 2) {
                   <button class="btn ghost icon" (click)="remove(i)" title="Retirer l'étape" aria-label="Retirer l'étape"><wl-nav-icon name="close" [size]="14" /></button>
@@ -82,8 +83,9 @@ const withId = (s: AnalyticsFunnelStep): EditedStep => ({ ...s, id: nextStepId++
                 <div class="fstep" [style.--i]="i">
                   <div class="fhead">
                     <span class="fn">{{ i + 1 }}</span>
-                    <span class="ftype" [class.ev]="s.type === 'event'" [title]="s.type === 'url' ? 'Page' : 'Événement'">
-                      <wl-nav-icon [name]="s.type === 'url' ? 'page' : 'bolt'" [size]="12" />
+                    <span class="ftype" [class.ev]="s.type === 'event'" [class.api]="s.type === 'route'"
+                          [title]="s.type === 'url' ? 'Page' : s.type === 'route' ? 'Requête d’API' : 'Événement'">
+                      <wl-nav-icon [name]="s.type === 'url' ? 'page' : s.type === 'route' ? 'requests' : 'bolt'" [size]="12" />
                     </span>
                     <span class="ellipsis grow" [title]="s.value">{{ s.value }}</span>
                     <strong class="count" [wlCountUp]="r.counts[i] | num"></strong>
@@ -135,6 +137,7 @@ const withId = (s: AnalyticsFunnelStep): EditedStep => ({ ...s, id: nextStepId++
       background: var(--surface-3); }
     .ftype { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--accent); background: var(--accent-soft); }
     .ftype.ev { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+    .ftype.api { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
     .grow { flex: 1; min-width: 0; font-weight: 550; }
     .count { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
     .share { width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
